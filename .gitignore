@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Исходные диалоги, предсказания и локальные артефакты
+*.csv
+*.csv.gz
+*.jsonl
+*.parquet
+*.zip
+/data/
+/Данные_для_кандидатов/
+.DS_Store
