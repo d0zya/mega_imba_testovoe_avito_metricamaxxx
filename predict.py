@@ -9,7 +9,8 @@ from pathlib import Path
 
 ADAPTER = Path(__file__).resolve().parent / 'avito_qwen_best'
 REVISION = '989aa7980e4cf806f80c7fef2b1adb7bc71aa306'
-REFERENCE_SHA256 = '925dd75526f1752945c190a8f6abb5a328a6f3a53d6c63d853b843f88bc8c774'
+REFERENCE_SHA256 = '2750d7d5b6fa4662757c512404163a38e4a132a828d87e58d6eb6675d8e3b0f0'
+FILTERED_SHA256 = '925dd75526f1752945c190a8f6abb5a328a6f3a53d6c63d853b843f88bc8c774'
 INSTRUCTION = (
     'Найди максимальную цену, которую покупатель сам предложил, назвал бюджетом '
     'или счёл приемлемой. Для диапазона возьми верхнюю границу. '
@@ -102,7 +103,7 @@ def report(rows, preds):
     print(f'Macro-F1   {sum(scores) / len(scores):.4f}')
 
 
-def write_answer(path, rows, preds):
+def write_answer(path, rows, preds, filtered=False):
     if len(preds) != len(rows) or not all(p.strip() for p in preds):
         raise ValueError('На каждый диалог нужен один непустой ответ')
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -113,14 +114,16 @@ def write_answer(path, rows, preds):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     print(f'{path} · {len(rows)} строк · SHA-256 {digest}')
     if len(rows) == 3349:
-        print('Файл совпадает с сабмитом' if digest == REFERENCE_SHA256 else
-              'Внимание! Файл отличается от контрольного сабмита.')
+        reference = FILTERED_SHA256 if filtered else REFERENCE_SHA256
+        print('Файл совпадает с контрольным' if digest == reference else
+              'Внимание! Файл отличается от контрольного.')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', type=Path, help='test.csv или val.csv')
     parser.add_argument('-o', '--output', type=Path, help='Путь для сохранения CSV')
+    parser.add_argument('--quote-filter', action='store_true', help='Дополнительная проверка цитат')
     args = parser.parse_args()
     rows = read_data(args.input)
     labeled = 'target' in rows[0]
@@ -128,14 +131,17 @@ def main():
     if output.resolve() == args.input.resolve():
         parser.error('Пути входного и выходного файлов совпадают')
     raw = generate(rows)
-    final = [quote(p, r['payload']) for p, r in zip(raw, rows)]
-    print('Изменено ответов', sum(a != b for a, b in zip(raw, final)))
+    final = raw
+    if args.quote_filter or labeled:
+        final = [quote(p, r['payload']) for p, r in zip(raw, rows)]
     if labeled:
         print('Qwen')
         report(rows, raw)
         print('Qwen с проверкой цитат')
         report(rows, final)
-    write_answer(output, rows, final)
+    if args.quote_filter:
+        print('Изменено ответов', sum(a != b for a, b in zip(raw, final)))
+    write_answer(output, rows, final if args.quote_filter else raw, args.quote_filter)
 
 
 if __name__ == '__main__':
